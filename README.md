@@ -1,4 +1,4 @@
-# CHILL Movie App - Backend REST API (Mission Intermediate Backend 2)
+# CHILL Movie App - Backend REST API
 
 > Server REST API berbasis **Node.js**, **Express.js**, dan **MySQL** yang mengelola katalog konten (Film & Series) serta operasi DML (SELECT, INSERT, UPDATE, DELETE) pada tabel `contents`.
 
@@ -476,7 +476,7 @@ Semua endpoint mengembalikan response JSON dengan format standar:
 
 ## 👤 Author
 
-**Zidni Y. Fakhruddin** — Mission Intermediate Backend 2
+**Zidniy Alkausar**
 
 ---
 
