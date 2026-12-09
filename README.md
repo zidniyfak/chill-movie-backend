@@ -1,6 +1,6 @@
-# CHILL Movie App - Backend REST API
+# CHILL Movie App - REST API
 
-> Server REST API berbasis **Node.js**, **Express.js**, dan **MySQL** yang mengelola katalog konten (Film & Series) serta operasi DML (SELECT, INSERT, UPDATE, DELETE) pada tabel `contents`.
+> Server REST API berbasis **Node.js**, **Express.js**, dan **MySQL** untuk platform streaming film & series. Mendukung autentikasi pengguna dengan verifikasi email, proteksi endpoint berbasis JWT, unggah gambar poster, serta katalog media dengan _advanced query parameters_ (filter, search, sort).
 
 ---
 
@@ -9,24 +9,23 @@
 - [Fitur Utama](#-fitur-utama-key-features)
 - [Struktur Direktori](#-struktur-direktori-proyek)
 - [Teknologi & Dependensi](#-teknologi--dependensi-stack)
-- [Skema Database](#-skema-database)
-- [Panduan Instalasi & Menjalankan](#-panduan-instalisasi--cara-menjalankan-getting-started)
-- [Dokumentasi API](#-dokumentasi-endpoint-rest-api-api-reference)
-- [Status Kode HTTP](#-status-kode-http-response)
+- [Konfigurasi Environment Variable](#-konfigurasi-environment-variable-env)
+- [Panduan Instalasi & Menjalankan](#-panduan-instalisasi--menjalankan-aplikasi-getting-started)
+- [Dokumentasi Endpoint API](#-dokumentasi-endpoint-api-api-reference)
 - [Format Response JSON](#-format-response-json)
 
 ---
 
 ## ✨ Fitur Utama (Key Features)
 
-- **Modular MVC Architecture** — Pemisahan jelas antara *Services* (DML Query SQL), *Controllers* (HTTP handling), dan *Routes* (endpoint mapping).
-- **CRUD Operations Lengkap** — SELECT, INSERT, UPDATE, DELETE pada tabel `contents`.
-- **Filter by Type** — Endpoint mendukung query parameter `?type=movie` / `?type=series`.
-- **Dynamic Field Updates (PATCH)** — Hanya field yang dikirim pada payload yang diperbarui.
-- **Dynamic Insert** — INSERT hanya menyertakan field yang dikirim, sehingga default database (mis. `is_premium DEFAULT 0`) berlaku untuk field yang dihilangkan — aman dari *null constraint* SQL.
-- **Standardized JSON Response** — Format response konsisten: `success`, `message`, `data`.
-- **Connection Pooling** — Menggunakan `mysql2/promise` pool untuk efisiensi koneksi database.
-- **Auto Test Koneksi** — Verifikasi koneksi MySQL otomatis saat server start.
+- **Autentikasi Pengguna** — Register, verifikasi email via Nodemailer/Mailtrap, dan login yang mengembalikan JWT Bearer token.
+- **Keamanan & Middleware** — Password di-hash dengan `bcrypt` (salt rounds 10), proteksi endpoint mutasi konten via JWT middleware (`Authorization: Bearer <token>`).
+- **Unggah Berkas Gambar** — Endpoint `POST /api/upload` menggunakan Multer `diskStorage` ke folder `/uploads`, dengan filter format `jpeg`/`png`/`webp`, batas ukuran 5MB, dan penanganan `MulterError` yang aman (return `400`, bukan crash `500`).
+- **Advanced Query Params** — `GET /api/contents` mendukung filter `type` & `is_premium`, pencarian `search`/`q` berbasis SQL `LIKE` dengan escaping wildcard (`%`, `_`), serta pengurutan dinamis `sortBy` & `order` dengan _whitelisting_ ketat kolom.
+- **Keamanan Token** — JWT middleware membedakan token kedaluwarsa (`401 Token Expired`) dan token invalid (`403`).
+- **Response Helper (DRY)** — Seluruh response API distandardisasi lewat `src/utils/responseHelper.js` (`success`/`fail`/`error`).
+- **Handling Error** — Global error-handling middleware dan 404 handler untuk route yang tidak ditemukan.
+- **Connection Pooling** — `mysql2/promise` pool untuk efisiensi koneksi database + auto test koneksi saat server start.
 
 ---
 
@@ -34,452 +33,203 @@
 
 ```
 chill-movie-backend/
-├── .env
-├── package.json
-├── package-lock.json
+├── .env                        # Environment variables (di-gitignore)
 ├── .gitignore
+├── package.json                # Dependencies & npm scripts
+├── README.md
+├── database/
+│   └── db_chill_movie.sql      # Skema & seed data database (DDL + DML)
+├── uploads/                    # Folder penyimpanan file gambar hasil upload
 └── src/
-    ├── app.js                          # Entry point Express server
+    ├── app.js                  # Entry point Express: middleware, routes, 404 & error handler
     ├── config/
-    │   └── db.js                       # MySQL connection pool & testConnection
+    │   └── db.js               # Konfigurasi & pool koneksi MySQL (mysql2/promise)
     ├── controllers/
-    │   └── contentController.js        # HTTP request/response handlers
+    │   ├── authController.js   # Logic register, verifikasi email, login
+    │   ├── contentController.js# Logic CRUD konten film/series
+    │   └── uploadController.js # Logic response upload gambar
+    ├── middlewares/
+    │   ├── authMiddleware.js   # verifyToken — validasi JWT Bearer token
+    │   └── uploadMiddleware.js # Konfigurasi Multer (storage, filter, limits)
     ├── routes/
-    │   └── contentRoutes.js            # Route definitions untuk /api/contents
-    └── services/
-        └── contentService.js           # DML query SQL (SELECT/INSERT/UPDATE/DELETE)
+    │   ├── authRoutes.js       # /api/auth/*
+    │   ├── contentRoutes.js    # /api/contents/*
+    │   └── uploadRoutes.js     # /api/upload (dengan handler MulterError)
+    ├── services/
+    │   ├── contentService.js   # Query SQL dinamis (filter/search/sort) tabel contents
+    │   ├── mailService.js      # Pengiriman email verifikasi via Nodemailer
+    │   └── userService.js      # Query helper tabel users
+    └── utils/
+        └── responseHelper.js   # Helper response JSON terstandar (success/fail/error)
 ```
+
+| Path                          | Penjelasan                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
+| `src/app.js`                  | Setup Express, CORS, static `/uploads`, mounting routers, 404 & global error handler |
+| `src/config/db.js`            | Membuat `mysql2/promise` connection pool dari `.env` + `testConnection()`            |
+| `src/services/`               | Layer akses database — semua query SQL berada di sini                                |
+| `src/controllers/`            | Menangani request/response HTTP, validasi input, status code                         |
+| `src/middlewares/`            | `verifyToken` (JWT) dan konfigurasi Multer upload                                    |
+| `src/utils/responseHelper.js` | Helper format response JSON konsisten untuk semua controller                         |
+| `database/db_chill_movie.sql` | Import sekali untuk membuat seluruh tabel & data seed                                |
 
 ---
 
 ## 🛠 Teknologi & Dependensi (Stack)
 
-| Kategori | Teknologi | Versi |
-|----------|-----------|-------|
-| **Runtime** | Node.js | >= 18 |
-| **Framework** | Express.js | v5.x |
-| **Database** | MySQL (via `mysql2/promise`) | mysql2 v3.x |
-| **Environment** | dotenv | v18.x |
-| **CORS** | cors | v2.x |
-| **Body Parser** | body-parser | v2.x |
-| **Dev Tool** | nodemon | v3.x |
-
-### Dependensi (`package.json`)
-
-```json
-{
-  "dependencies": {
-    "body-parser": "^2.4.0",
-    "cors": "^2.8.6",
-    "dotenv": "^18.0.10",
-    "express": "^5.3.0",
-    "mysql2": "^3.26.1"
-  },
-  "devDependencies": {
-    "nodemon": "^3.1.14"
-  }
-}
-```
+| Kategori    | Teknologi                                                                      |
+| ----------- | ------------------------------------------------------------------------------ |
+| Runtime     | Node.js                                                                        |
+| Framework   | Express.js 5                                                                   |
+| Database    | MySQL 8 + `mysql2/promise` (connection pooling)                                |
+| Autentikasi | `jsonwebtoken` (JWT), `bcrypt` (password hashing), `uuid` (verification token) |
+| Email       | `nodemailer` (SMTP Mailtrap/Gmail)                                             |
+| Upload File | `multer` (diskStorage)                                                         |
+| Lainnya     | `dotenv`, `cors`, `nodemon` (dev)                                              |
 
 ---
 
-## 🗄 Skema Database
+## 🔐 Konfigurasi Environment Variable (.env)
 
-### Tabel: `contents`
+File `.env` di-gitignore. Buat file `.env` di root proyek dengan isi berikut:
 
-| Field | Type | Null | Key | Default | Keterangan |
-|-------|------|------|-----|---------|------------|
-| `id` | bigint | NO | PRI | auto_increment | Primary key |
-| `title` | varchar(255) | NO | | NULL | Judul konten (wajib) |
-| `type` | enum('movie','series') | NO | | movie | Tipe konten (wajib) |
-| `synopsis` | text | YES | | NULL | Sinopsis/plot |
-| `poster_url` | varchar(500) | YES | | NULL | URL poster |
-| `banner_url` | varchar(500) | YES | | NULL | URL banner |
-| `duration_minutes` | int | YES | | NULL | Durasi (menit) — untuk movie |
-| `total_episodes` | int | YES | | NULL | Total episode — untuk series |
-| `release_year` | int | YES | | NULL | Tahun rilis |
-| `age_rating` | varchar(10) | YES | | SU | Rating usia (mis. `SU`, `13+`, `18+`) |
-| `is_premium` | tinyint(1) | NO | | 0 | Flag konten premium |
-| `is_top10` | tinyint(1) | NO | | 0 | Flag masuk Top 10 |
-| `is_new_release` | tinyint(1) | NO | | 0 | Flag rilis baru |
-| `created_at` | timestamp | YES | | CURRENT_TIMESTAMP | Waktu dibuat |
-| `updated_at` | timestamp | YES | | CURRENT_TIMESTAMP | Waktu update (auto) |
+```env
+PORT=5000
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=db_chill_movie
+DB_PORT=3306
 
-### Contoh DDL (Referensi)
+JWT_SECRET=chill_secret_jwt_key_2026_super_secure
 
-```sql
-CREATE DATABASE IF NOT EXISTS db_chill_movie;
-USE db_chill_movie;
+SMTP_HOST=sandbox.smtp.mailtrap.io
+SMTP_PORT=2525
+SMTP_USER= <isi dengan username mailtrap>
+SMTP_PASS= <isi dengan password mailtrap>
 
-CREATE TABLE IF NOT EXISTS contents (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  title VARCHAR(255) NOT NULL,
-  type ENUM('movie','series') NOT NULL DEFAULT 'movie',
-  synopsis TEXT,
-  poster_url VARCHAR(500),
-  banner_url VARCHAR(500),
-  duration_minutes INT,
-  total_episodes INT,
-  release_year INT,
-  age_rating VARCHAR(10) DEFAULT 'SU',
-  is_premium TINYINT(1) NOT NULL DEFAULT 0,
-  is_top10 TINYINT(1) NOT NULL DEFAULT 0,
-  is_new_release TINYINT(1) NOT NULL DEFAULT 0,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+BASE_URL=http://localhost:5000
 ```
+
+> **Catatan SMTP:** Untuk development, gunakan [Mailtrap](https://mailtrap.io) (sandbox) atau Gmail App Password. Kredensial placeholder pada `.env` default akan menyebabkan email gagal terkirim — namun registrasi tetap mengembalikan `201` dengan `token` verifikasi di response.
 
 ---
 
-## 🚀 Panduan Instalasi & Cara Menjalankan (Getting Started)
+## 🚀 Panduan Instalasi & Menjalankan Aplikasi (Getting Started)
 
-### A. Prasyarat (Prerequisites)
+1. **Clone repositori**
 
-- **Node.js** >= 18.x — [Download di nodejs.org](https://nodejs.org)
-- **MySQL** — via XAMPP / Laragon / MySQL Service lokal
-- **Postman** (atau tool API client lain) — untuk testing endpoint
-
-### B. Langkah Instalasi
-
-1. **Clone / Masuk ke direktori proyek:**
    ```bash
+   git clone <repository_url>
    cd chill-movie-backend
    ```
 
-2. **Install dependensi:**
+2. **Install dependensi**
+
    ```bash
    npm install
    ```
 
-3. **Import Database:**
-   Jalankan skrip DDL SQL `db_chill_movie.sql` di MySQL / phpMyAdmin untuk membuat database `db_chill_movie` dan tabel `contents`.
+3. **Buat file `.env`** — salin template di atas dan sesuaikan kredensial database & SMTP.
 
-4. **Konfigurasi Environment (`.env`):**
-   Buat file `.env` di root folder dengan konfigurasi berikut:
-   ```env
-   PORT=5000
-   DB_HOST=localhost
-   DB_USER=root
-   DB_PASSWORD=
-   DB_NAME=db_chill_movie
-   DB_PORT=3306
-   ```
+4. **Import database** — import `database/db_chill_movie.sql` ke MySQL via phpMyAdmin atau CLI:
 
-5. **Jalankan Server:**
    ```bash
-   # Mode Development (auto-reload via nodemon)
-   npm run dev
-
-   # Mode Production
-   npm start
+   mysql -u root -p < database/db_chill_movie.sql
    ```
 
-   Server akan berjalan di `http://localhost:5000` dan otomatis menguji koneksi MySQL saat start.
+5. **Jalankan server**
+
+   ```bash
+   npm run dev    # development (nodemon, auto-restart)
+   npm start      # production
+   ```
+
+   Server berjalan di `http://localhost:5000`. Response root:
+
+   ```json
+   { "message": "Chill Movie Backend API is running" }
+   ```
 
 ---
 
-## 📡 Dokumentasi Endpoint REST API (API Reference)
+## 📡 Dokumentasi Endpoint API (API Reference)
 
-Base URL: `http://localhost:5000/api/contents`
+### 🔐 Authentication — `/api/auth`
 
-### Ringkasan Endpoint
+| Method | Endpoint                               | Auth | Deskripsi                                                                                                                                                                                   |
+| ------ | -------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/auth/register`                   | —    | Registrasi user baru (`fullname`, `username`, `email`, `password`). Mengirim email verifikasi (graceful fallback jika SMTP gagal). Return `201`; `409` jika email/username sudah terdaftar. |
+| `GET`  | `/api/auth/verifikasi-email?token=...` | —    | Verifikasi email via token (single-use). Return `200` jika valid, `400` jika token salah/kedaluwarsa.                                                                                       |
+| `POST` | `/api/auth/login`                      | —    | Login (`email`, `password`). Return `200` + `token` JWT jika email terverifikasi; `401` kredensial salah; `403` belum verifikasi.                                                           |
 
-| Method | Endpoint | Deskripsi | Status Sukses |
-|--------|----------|-----------|---------------|
-| GET | `/api/contents` | Ambil semua konten | 200 OK |
-| GET | `/api/contents?type=movie` | Filter konten by type | 200 OK |
-| GET | `/api/contents/:id` | Ambil detail konten by ID | 200 OK / 404 |
-| POST | `/api/contents` | Tambah konten baru | 201 Created / 400 |
-| PATCH | `/api/contents/:id` | Update parsial konten by ID | 200 OK / 404 |
-| DELETE | `/api/contents/:id` | Hapus konten by ID | 200 OK / 404 |
+### 🖼 Upload Media — `/api/upload`
+
+| Method | Endpoint      | Auth | Deskripsi                                                                                                                                                   |
+| ------ | ------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/upload` | —    | Upload gambar poster. Field form-data: `image` (jpeg/png/webp, maks 5MB). Return `201` + `file_url` & `file_path`; `400` jika bukan gambar / terlalu besar. |
+
+### 🎬 Content Management — `/api/contents`
+
+| Method   | Endpoint            | Auth      | Deskripsi                                                                                 |
+| -------- | ------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `GET`    | `/api/contents`     | —         | Ambil semua konten. Support query: `type`, `is_premium`, `search`/`q`, `sortBy`, `order`. |
+| `GET`    | `/api/contents/:id` | —         | Ambil detail konten berdasarkan ID.                                                       |
+| `POST`   | `/api/contents`     | ✅ Bearer | Tambah konten baru. Body: `title`, `type`, dll.                                           |
+| `PATCH`  | `/api/contents/:id` | ✅ Bearer | Update konten (hanya field yang dikirim).                                                 |
+| `DELETE` | `/api/contents/:id` | ✅ Bearer | Hapus konten.                                                                             |
+
+> ✅ **Bearer Token** — Sertakan header `Authorization: Bearer <jwt_token>` yang diperoleh dari `POST /api/auth/login`.
+
+### Contoh Penggunaan Query Params
+
+```
+GET /api/contents?type=movie&is_premium=1&search=avengers&sortBy=release_year&order=ASC
+```
+
+- `sortBy` whitelist: `title`, `release_year`, `created_at`, `duration_minutes` (default: `created_at`)
+- `order`: `ASC` / `DESC` (default: `DESC`)
+- `search`/`q`: wildcard SQL (`%`, `_`) di-escape otomatis agar pencarian literal
 
 ---
 
-### 1. GET `/api/contents`
+## 📦 Format Response JSON
 
-Mengambil semua data konten, diurutkan berdasarkan `created_at` DESC (terbaru di atas).
+Semua endpoint mengembalikan JSON dengan format konsisten:
 
-**Query Parameters (opsional):**
+**Sukses:**
 
-| Parameter | Tipe | Keterangan |
-|-----------|------|------------|
-| `type` | string | Filter `movie` atau `series` |
-
-**Contoh Request:**
-```bash
-curl http://localhost:5000/api/contents
-curl "http://localhost:5000/api/contents?type=movie"
-curl "http://localhost:5000/api/contents?type=series"
-```
-
-**Response 200 OK:**
 ```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": 1,
-      "title": "Clayface",
-      "type": "movie",
-      "synopsis": "Kisah asal-usul salah satu musuh paling tragis dari Gotham City.",
-      "poster_url": "https://image.tmdb.org/t/p/w500/clayface_poster.jpg",
-      "banner_url": "https://image.tmdb.org/t/p/w1280/clayface_banner.jpg",
-      "duration_minutes": 135,
-      "total_episodes": null,
-      "release_year": 2025,
-      "age_rating": "18+",
-      "is_premium": 0,
-      "is_top10": 1,
-      "is_new_release": 1,
-      "created_at": "2026-12-07T07:14:25.000Z",
-      "updated_at": "2026-12-07T07:14:25.000Z"
-    }
-  ]
-}
+{ "status": "success", "message": "...", "data": {} }
 ```
 
----
+**Gagal:**
 
-### 2. GET `/api/contents/:id`
-
-Mengambil detail satu konten berdasarkan ID.
-
-**Contoh Request:**
-```bash
-curl http://localhost:5000/api/contents/1
-```
-
-**Response 200 OK:**
 ```json
-{
-  "success": true,
-  "data": {
-    "id": 1,
-    "title": "Clayface",
-    "type": "movie",
-    "synopsis": "Kisah asal-usul salah satu musuh paling tragis dari Gotham City.",
-    "poster_url": "https://image.tmdb.org/t/p/w500/clayface_poster.jpg",
-    "banner_url": "https://image.tmdb.org/t/p/w1280/clayface_banner.jpg",
-    "duration_minutes": 135,
-    "total_episodes": null,
-    "release_year": 2025,
-    "age_rating": "18+",
-    "is_premium": 0,
-    "is_top10": 1,
-    "is_new_release": 1,
-    "created_at": "2026-12-07T07:14:25.000Z",
-    "updated_at": "2026-12-07T07:14:25.000Z"
-  }
-}
+{ "status": "fail", "message": "..." }
 ```
 
-**Response 404 Not Found:**
+**Error global:**
+
 ```json
-{
-  "success": false,
-  "message": "Content not found"
-}
+{ "status": "error", "message": "..." }
 ```
 
----
+### Status Code HTTP
 
-### 3. POST `/api/contents`
-
-Menambahkan konten baru. **Wajib** mengirim `title` dan `type`.
-
-**Body Payload (JSON):**
-
-| Field | Tipe | Wajib | Keterangan |
-|-------|------|-------|------------|
-| `title` | string | ✅ Ya | Judul konten |
-| `type` | string | ✅ Ya | `movie` atau `series` |
-| `synopsis` | string | Tidak | Sinopsis/plot |
-| `poster_url` | string | Tidak | URL poster |
-| `banner_url` | string | Tidak | URL banner |
-| `duration_minutes` | number | Tidak | Durasi menit (movie) |
-| `total_episodes` | number | Tidak | Total episode (series) |
-| `release_year` | number | Tidak | Tahun rilis |
-| `age_rating` | string | Tidak | Rating usia |
-| `is_premium` | boolean/number | Tidak | Default `0` |
-| `is_top10` | boolean/number | Tidak | Default `0` |
-| `is_new_release` | boolean/number | Tidak | Default `0` |
-
-**Contoh Request:**
-```bash
-curl -X POST http://localhost:5000/api/contents \
-  -H "Content-Type: application/json" \
-  -d '{
-    "title": "Avatar: Aang Legend",
-    "type": "series",
-    "synopsis": "Perjalanan pengendali udara terakhir dalam mengembalikan keseimbangan dunia.",
-    "poster_url": "https://image.tmdb.org/t/p/w500/avatar_poster.jpg",
-    "banner_url": "https://image.tmdb.org/t/p/w1280/avatar_banner.jpg",
-    "total_episodes": 16,
-    "release_year": 2024,
-    "age_rating": "13+",
-    "is_premium": 0,
-    "is_top10": 1,
-    "is_new_release": 1
-  }'
-```
-
-**Response 201 Created:**
-```json
-{
-  "success": true,
-  "message": "Content created",
-  "data": {
-    "id": 6
-  }
-}
-```
-
-**Response 400 Bad Request (validasi gagal):**
-```json
-{
-  "success": false,
-  "message": "title and type are required"
-}
-```
-
----
-
-### 4. PATCH `/api/contents/:id`
-
-Update parsial konten berdasarkan ID. Hanya field yang dikirim pada body yang diperbarui (dynamic update).
-
-**Body Payload (JSON):**
-Hanya field yang ingin diubah. Contoh:
-```json
-{
-  "synopsis": "Sinopsis yang diperbarui",
-  "is_premium": 1
-}
-```
-
-**Contoh Request:**
-```bash
-curl -X PATCH http://localhost:5000/api/contents/6 \
-  -H "Content-Type: application/json" \
-  -d '{
-    "synopsis": "Sinopsis yang diperbarui",
-    "is_premium": 1
-  }'
-```
-
-**Response 200 OK:**
-```json
-{
-  "success": true,
-  "message": "Content updated"
-}
-```
-
-**Response 400 Bad Request (tidak ada field valid):**
-```json
-{
-  "success": false,
-  "message": "No valid fields to update"
-}
-```
-
-**Response 404 Not Found:**
-```json
-{
-  "success": false,
-  "message": "Content not found"
-}
-```
-
----
-
-### 5. DELETE `/api/contents/:id`
-
-Menghapus konten berdasarkan ID.
-
-**Contoh Request:**
-```bash
-curl -X DELETE http://localhost:5000/api/contents/6
-```
-
-**Response 200 OK:**
-```json
-{
-  "success": true,
-  "message": "Content deleted"
-}
-```
-
-**Response 404 Not Found:**
-```json
-{
-  "success": false,
-  "message": "Content not found"
-}
-```
-
----
-
-## 📊 Status Kode HTTP Response
-
-| Status | Arti | Kapan Terjadi |
-|--------|------|---------------|
-| **200 OK** | Permintaan berhasil dieksekusi | GET, PATCH, DELETE sukses |
-| **201 Created** | Data konten baru berhasil ditambahkan | POST sukses |
-| **400 Bad Request** | Parameter wajib tidak diisi / tidak ada field valid | POST tanpa `title`/`type`, PATCH tanpa field valid |
-| **404 Not Found** | Konten dengan ID yang dicari tidak ditemukan | GET/PATCH/DELETE dengan ID tidak ada |
-| **500 Internal Server Error** | Kesalahan server internal / koneksi database | Error tak terduga di server |
-
----
-
-## 📨 Format Response JSON
-
-Semua endpoint mengembalikan response JSON dengan format standar:
-
-### Sukses
-```json
-{
-  "success": true,
-  "message": "...",
-  "data": { ... }
-}
-```
-
-### Gagal (Client Error)
-```json
-{
-  "success": false,
-  "message": "..."
-}
-```
-
-### Error (Server Error)
-```json
-{
-  "success": false,
-  "message": "Internal server error"
-}
-```
-
----
-
-## 📝 Catatan Teknis
-
-- **Dynamic Insert & Update** — Service layer hanya menyertakan field yang dikirim pada payload, sehingga default database (mis. `is_premium DEFAULT 0`, `age_rating DEFAULT 'SU'`) berlaku untuk field yang dihilangkan. Ini mencegah error `Column cannot be null` pada kolom `NOT NULL`.
-- **Connection Pool** — Menggunakan `mysql2/promise` pool dengan `connectionLimit: 10` untuk efisiensi koneksi.
-- **Auto Test Koneksi** — Fungsi `testConnection()` dipanggil otomatis saat server start untuk memverifikasi koneksi MySQL.
-- **CORS** — Middleware `cors()` diaktifkan untuk mengizinkan request dari frontend (mis. React/Vue).
-- **Body Parsing** — `express.json()` dan `express.urlencoded({ extended: true })` untuk parsing body request.
+| Code  | Penggunaan                                                                   |
+| ----- | ---------------------------------------------------------------------------- |
+| `200` | GET, PATCH, DELETE, verifikasi email, login sukses                           |
+| `201` | Register, POST content, upload file                                          |
+| `400` | Payload tidak valid, file bukan gambar/terlalu besar, token verifikasi salah |
+| `401` | Token tidak ada / expired                                                    |
+| `403` | Token invalid, email belum terverifikasi                                     |
+| `404` | Route tidak ditemukan, ID konten tidak ada                                   |
+| `409` | Email atau username sudah terdaftar                                          |
+| `500` | Error server/database internal                                               |
 
 ---
 
 ## 👤 Author
 
-**Zidniy Alkausar**
-
----
-
-## 📄 License
-
-ISC
+Zidniy Farih Al Kausar - HSBC Fullstack Web Developer Batch 20

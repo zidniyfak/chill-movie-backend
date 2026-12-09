@@ -15,16 +15,47 @@ const CONTENT_FIELDS = [
   "is_new_release",
 ];
 
-async function getAllContents(type) {
+const SORTABLE_COLUMNS = [
+  "title",
+  "release_year",
+  "created_at",
+  "duration_minutes",
+];
+
+async function getAllContents(queryParams = {}) {
+  const { type, is_premium, search, q, sortBy, order } = queryParams;
+  const searchTerm = search || q;
+
   let query = "SELECT * FROM contents";
   const params = [];
+  const conditions = [];
 
   if (type) {
-    query += " WHERE type = ?";
+    conditions.push("type = ?");
     params.push(type);
   }
 
-  query += " ORDER BY created_at DESC";
+  if (is_premium !== undefined && is_premium !== "") {
+    conditions.push("is_premium = ?");
+    params.push(is_premium);
+  }
+
+  if (searchTerm) {
+    const escaped = String(searchTerm)
+      .replace(/\\/g, "\\\\")
+      .replace(/%/g, "\\%")
+      .replace(/_/g, "\\_");
+    conditions.push("title LIKE ?");
+    params.push(`%${escaped}%`);
+  }
+
+  if (conditions.length > 0) {
+    query += " WHERE " + conditions.join(" AND ");
+  }
+
+  const safeSortBy = SORTABLE_COLUMNS.includes(sortBy) ? sortBy : "created_at";
+  const safeOrder = String(order).toUpperCase() === "ASC" ? "ASC" : "DESC";
+  query += ` ORDER BY ${safeSortBy} ${safeOrder}`;
 
   const [rows] = await pool.query(query, params);
   return rows;

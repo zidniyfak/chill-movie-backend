@@ -1,29 +1,26 @@
 const contentService = require('../services/contentService');
+const { success, fail, error } = require('../utils/responseHelper');
 
 async function getContents(req, res) {
   try {
-    const { type } = req.query;
-    const contents = await contentService.getAllContents(type);
-    res.status(200).json({ success: true, data: contents });
-  } catch (error) {
-    console.error('getContents error:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    const contents = await contentService.getAllContents(req.query);
+    success(res, 200, 'Contents retrieved successfully', contents);
+  } catch (err) {
+    console.error('getContents error:', err);
+    error(res, 500, 'Internal server error');
   }
 }
 
 async function getContentById(req, res) {
   try {
-    const { id } = req.params;
-    const content = await contentService.getContentById(id);
-
+    const content = await contentService.getContentById(req.params.id);
     if (!content) {
-      return res.status(404).json({ success: false, message: 'Content not found' });
+      return fail(res, 404, 'Content not found');
     }
-
-    res.status(200).json({ success: true, data: content });
-  } catch (error) {
-    console.error('getContentById error:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    success(res, 200, 'Content retrieved successfully', content);
+  } catch (err) {
+    console.error('getContentById error:', err);
+    error(res, 500, 'Internal server error');
   }
 }
 
@@ -32,56 +29,47 @@ async function addContent(req, res) {
     const { title, type } = req.body;
 
     if (!title || !type) {
-      return res.status(400).json({
-        success: false,
-        message: 'title and type are required',
-      });
+      return fail(res, 400, 'title and type are required');
     }
 
     const id = await contentService.createContent(req.body);
-    res.status(201).json({ success: true, message: 'Content created', data: { id } });
-  } catch (error) {
-    console.error('addContent error:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    success(res, 201, 'Content created', { id });
+  } catch (err) {
+    console.error('addContent error:', err);
+    error(res, 500, 'Internal server error');
   }
 }
 
 async function updateContent(req, res) {
   try {
-    const { id } = req.params;
-    const updated = await contentService.updateContent(id, req.body);
+    const updated = await contentService.updateContent(req.params.id, req.body);
 
     if (updated === null) {
-      return res.status(400).json({
-        success: false,
-        message: 'No valid fields to update',
-      });
+      return fail(res, 400, 'No valid fields to update');
     }
-
     if (!updated) {
-      return res.status(404).json({ success: false, message: 'Content not found' });
+      return fail(res, 404, 'Content not found');
     }
 
-    res.status(200).json({ success: true, message: 'Content updated' });
-  } catch (error) {
-    console.error('updateContent error:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    success(res, 200, 'Content updated');
+  } catch (err) {
+    console.error('updateContent error:', err);
+    error(res, 500, 'Internal server error');
   }
 }
 
 async function deleteContent(req, res) {
   try {
-    const { id } = req.params;
-    const deleted = await contentService.deleteContent(id);
+    const deleted = await contentService.deleteContent(req.params.id);
 
     if (!deleted) {
-      return res.status(404).json({ success: false, message: 'Content not found' });
+      return fail(res, 404, 'Content not found');
     }
 
-    res.status(200).json({ success: true, message: 'Content deleted' });
-  } catch (error) {
-    console.error('deleteContent error:', error);
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    success(res, 200, 'Content deleted');
+  } catch (err) {
+    console.error('deleteContent error:', err);
+    error(res, 500, 'Internal server error');
   }
 }
 
